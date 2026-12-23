@@ -293,7 +293,16 @@ export function GuestUpload({
         {sending ? progress : picked.length > 0 ? `Send ${picked.length === 1 ? "photo" : `${picked.length} photos`}` : "Send photos"}
       </Button>
       <p className="text-center text-sm text-muted-foreground">
-        Only the host of this album will see your photos.
+        Only the host of this album will see your photos. By sending you
+        agree to the{" "}
+        <a href="/terms" target="_blank" className="underline underline-offset-4">
+          Terms
+        </a>{" "}
+        and{" "}
+        <a href="/privacy" target="_blank" className="underline underline-offset-4">
+          Privacy Policy
+        </a>
+        .
       </p>
     </form>
   );

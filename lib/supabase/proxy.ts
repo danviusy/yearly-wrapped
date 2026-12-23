@@ -47,11 +47,14 @@ export async function updateSession(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const user = data?.claims;
 
-  // Pages anyone can open without signing in: the landing page, the guest
+  // Pages anyone can open without signing in: the landing page, the legal
+  // pages, the guest
   // upload page behind a share link, and the sign-in round trip.
   const path = request.nextUrl.pathname;
   const isPublic =
     path === "/" ||
+    path === "/privacy" ||
+    path === "/terms" ||
     path.startsWith("/a/") ||
     path.startsWith("/auth") ||
     path.startsWith("/api/guest/");

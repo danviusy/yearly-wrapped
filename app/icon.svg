@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A photo print of the new year's first light coming over the horizon. -->
+  <rect x="3" y="1.5" width="26" height="29" rx="2" fill="#fbf6ea"/>
+  <rect x="5.5" y="4" width="21" height="19" fill="#0b1026"/>
+  <path d="M10 16a6 6 0 0 1 12 0z" fill="#ffe9bd"/>
+  <rect x="5.5" y="16" width="21" height="7" fill="#e9b25f"/>
+</svg>

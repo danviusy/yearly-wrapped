@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { hasEnvVars } from "@/lib/utils";
+import { LegalLinks } from "@/components/legal";
+import { Logo } from "@/components/logo";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { Countdown, RisingYear } from "@/components/year-turn";
 
@@ -15,7 +17,9 @@ export default async function Home() {
     <>
       <main className="flex min-h-svh flex-col">
         <div className="horizon flex flex-1 flex-col">
-        <p className="px-6 pt-6 text-center font-medium sm:pt-8">Yearly Wrapped</p>
+        <p className="px-6 pt-6 text-center sm:pt-8">
+          <Logo />
+        </p>
 
         <div className="flex-1 px-6 pt-[8svh] sm:px-12">
           <h1 className="text-[2.6rem] leading-[1.04] sm:text-6xl lg:text-7xl">
@@ -89,6 +93,10 @@ export default async function Home() {
           </figure>
         </div>
       </section>
+
+      <footer className="px-6 pb-12 text-muted-foreground sm:px-12">
+        <LegalLinks />
+      </footer>
     </>
   );
 }
