@@ -10,6 +10,10 @@ export const metadata: Metadata = {
   metadataBase: new URL(defaultUrl),
   title: "Yearly Wrapped",
   description: "Collect everyone's best photos of the year in one album.",
+  // Proves to Google that you control this site (Search Console, "HTML tag").
+  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
+    : undefined,
 };
 
 const figtree = Figtree({
