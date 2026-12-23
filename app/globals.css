@@ -2,30 +2,37 @@
 @tailwind components;
 @tailwind utilities;
 
-/* New Year's Eve: midnight sky, gold and champagne. One theme, always dark. */
+/*
+ * New Year's Eve, told with light: a night sky that warms to gold at the
+ * horizon, where the new year comes up. One theme, always dark.
+ */
 @layer base {
   :root {
     color-scheme: dark;
-    --background: 230 48% 6%;
-    --foreground: 44 40% 92%;
-    --card: 230 40% 10%;
-    --card-foreground: 44 40% 92%;
-    --popover: 230 40% 10%;
-    --popover-foreground: 44 40% 92%;
-    --primary: 43 78% 58%;
-    --primary-foreground: 230 50% 8%;
-    --secondary: 230 30% 16%;
-    --secondary-foreground: 44 40% 92%;
-    --muted: 230 28% 14%;
-    --muted-foreground: 230 16% 70%;
-    --accent: 230 30% 18%;
-    --accent-foreground: 44 40% 92%;
-    --destructive: 0 70% 52%;
+    --night: #0b1026;
+    --gold: #e9b25f;
+    --paper: #fbf6ea;
+
+    --background: 229 55% 10%;
+    --foreground: 42 45% 93%;
+    --card: 229 42% 14%;
+    --card-foreground: 42 45% 93%;
+    --popover: 229 42% 14%;
+    --popover-foreground: 42 45% 93%;
+    --primary: 36 76% 64%;
+    --primary-foreground: 229 55% 10%;
+    --secondary: 229 32% 19%;
+    --secondary-foreground: 42 45% 93%;
+    --muted: 229 32% 17%;
+    --muted-foreground: 228 22% 74%;
+    --accent: 229 32% 20%;
+    --accent-foreground: 42 45% 93%;
+    --destructive: 4 68% 50%;
     --destructive-foreground: 0 0% 98%;
-    --border: 230 25% 20%;
-    --input: 230 25% 26%;
-    --ring: 43 78% 58%;
-    --radius: 0.75rem;
+    --border: 229 26% 24%;
+    --input: 229 24% 32%;
+    --ring: 36 76% 64%;
+    --radius: 0.5rem;
   }
 }
 
@@ -36,22 +43,75 @@
   body {
     @apply bg-background text-foreground;
     min-height: 100svh;
-    background-image:
-      radial-gradient(60rem 30rem at 50% -10%, hsl(43 78% 58% / 0.14), transparent 70%),
-      radial-gradient(40rem 24rem at 100% 100%, hsl(265 60% 50% / 0.1), transparent 70%);
-    background-attachment: fixed;
   }
   h1,
   h2 {
-    @apply font-display tracking-tight;
+    font-weight: 400;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
   }
 }
 
-@layer utilities {
-  .text-gold {
-    background-image: linear-gradient(100deg, #f3d98b 0%, #e8b84a 45%, #fff3c9 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+@layer components {
+  /* Night above, warming to gold at the bottom edge. The top half stays flat
+     so text there is always on solid colour. */
+  .horizon {
+    background-color: var(--night);
+    background-image: linear-gradient(
+      to bottom in oklab,
+      var(--night) 0%,
+      var(--night) 52%,
+      var(--gold) 100%
+    );
+  }
+
+  /* A photo as a paper print. Prints in a row sit slightly askew. */
+  .print {
+    display: block;
+    background: var(--paper);
+    padding: 0.4rem 0.4rem 1.5rem;
+    border-radius: 2px;
+    box-shadow: 0 10px 24px -12px rgb(0 0 0 / 0.7);
+    transition: transform 160ms ease-out;
+  }
+  .print img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    background: #d9d2c2;
+  }
+  /* The date, written in the print's bottom margin. */
+  .print:has(.print-caption) {
+    padding-bottom: 0;
+  }
+  .print-caption {
+    display: block;
+    height: 1.75rem;
+    line-height: 1.75rem;
+    text-align: center;
+    font-size: 0.75rem;
+    color: #4a4436;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  li:nth-child(3n + 1) > .print {
+    transform: rotate(-1.6deg);
+  }
+  li:nth-child(3n + 2) > .print {
+    transform: rotate(1.1deg);
+  }
+  li:nth-child(3n) > .print {
+    transform: rotate(-0.5deg);
+  }
+  li > .print:hover,
+  li > .print:focus-visible {
+    transform: rotate(0deg) scale(1.03);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .print {
+      transition: none;
+    }
   }
 }

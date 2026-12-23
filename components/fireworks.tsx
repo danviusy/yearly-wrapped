@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-const COLORS = ["#f3d98b", "#e8b84a", "#fff3c9", "#f7a8b8", "#a9c7ff", "#ffffff"];
+const COLORS = ["#e9b25f", "#ffe9bd", "#ffffff", "#f0806a"];
 
 type Particle = {
   x: number;

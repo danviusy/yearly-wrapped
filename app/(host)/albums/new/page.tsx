@@ -6,13 +6,11 @@ export default function NewAlbumPage() {
     <div className="mx-auto max-w-md space-y-8">
       <div>
         <Link href="/albums" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Albums
+          All albums
         </Link>
         <h1 className="mt-3 text-4xl">New album</h1>
       </div>
-      <div className="rounded-xl border bg-card p-6">
-        <NewAlbumForm />
-      </div>
+      <NewAlbumForm />
     </div>
   );
 }

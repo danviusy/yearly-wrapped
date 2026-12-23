@@ -9,9 +9,9 @@ export default async function Page({
   const { error } = await searchParams;
 
   return (
-    <main className="flex min-h-svh items-center justify-center p-6">
-      <div className="w-full max-w-sm rounded-xl border bg-card p-6 text-center">
-        <h1 className="text-2xl">Sign-in didn&rsquo;t work</h1>
+    <main className="horizon flex min-h-svh justify-center p-6 pt-[18svh]">
+      <div className="w-full max-w-sm">
+        <h1 className="text-4xl">Sign-in didn&rsquo;t work</h1>
         <p className="mt-3 text-sm text-muted-foreground">
           {error ?? "Something went wrong while signing you in."}
         </p>

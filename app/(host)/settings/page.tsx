@@ -44,7 +44,7 @@ export default async function SettingsPage({
         )}
       </div>
 
-      <section className="space-y-5 rounded-xl border bg-card p-6">
+      <section className="space-y-5 rounded-lg bg-card p-6">
         <div>
           <h2 className="text-2xl">Google Drive</h2>
           <p className="mt-1 text-sm text-muted-foreground">

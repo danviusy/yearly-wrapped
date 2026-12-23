@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { syncAlbumToDrive } from "@/lib/drive-sync";
-import { cleanGuestName, findAlbumByToken } from "@/lib/guest";
+import { cleanCaption, cleanGuestName, findAlbumByToken } from "@/lib/guest";
+import { cleanTakenAt } from "@/lib/photo-date";
 import { PHOTO_BUCKET } from "@/lib/types";
 import { after, NextResponse, type NextRequest } from "next/server";
 
@@ -32,6 +33,13 @@ export async function POST(
   if (!name || typeof submissionId !== "string" || !UUID.test(submissionId)) {
     return NextResponse.json({ error: "Something was missing. Please try again." }, { status: 400 });
   }
+
+  // Optional date per photo, keyed by its position: { "0": "2026-12-31T23:58" }
+  const dates: Record<string, unknown> =
+    body?.dates && typeof body.dates === "object" ? body.dates : {};
+  // Optional caption per photo, keyed the same way.
+  const captions: Record<string, unknown> =
+    body?.captions && typeof body.captions === "object" ? body.captions : {};
 
   // Trust what is actually in storage, not what the browser says it uploaded.
   const admin = createAdminClient();
@@ -68,11 +76,17 @@ export async function POST(
   }
 
   const { error: photosError } = await admin.from("photos").insert(
-    paths.map((storage_path) => ({
-      submission_id: submissionId,
-      album_id: album.id,
-      storage_path,
-    })),
+    paths.map((storage_path) => {
+      // Files are named by position: <folder>/0.jpg, <folder>/1.jpg, ...
+      const position = storage_path.split("/").pop()?.split(".")[0] ?? "";
+      return {
+        submission_id: submissionId,
+        album_id: album.id,
+        storage_path,
+        taken_at: cleanTakenAt(dates[position]),
+        caption: cleanCaption(captions[position]),
+      };
+    }),
   );
   if (photosError) {
     console.error("Could not save photos", photosError);

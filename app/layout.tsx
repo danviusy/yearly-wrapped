@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Playfair_Display } from "next/font/google";
+import { Figtree } from "next/font/google";
 import "./globals.css";
 
 const defaultUrl =
@@ -12,14 +12,7 @@ export const metadata: Metadata = {
   description: "Collect everyone's best photos of the year in one album.",
 };
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  display: "swap",
-  subsets: ["latin"],
-});
-
-const display = Playfair_Display({
-  variable: "--font-display",
+const figtree = Figtree({
   display: "swap",
   subsets: ["latin"],
 });
@@ -31,7 +24,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${geistSans.className} ${display.variable} antialiased`}>
+      <body className={`${figtree.className} antialiased`}>
         {children}
       </body>
     </html>

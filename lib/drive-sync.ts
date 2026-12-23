@@ -7,6 +7,7 @@ import {
   findFolder,
   getAccessToken,
   getFolder,
+  listFileNames,
   uploadFile,
 } from "@/lib/google/drive";
 import { PHOTO_BUCKET } from "@/lib/types";
@@ -16,6 +17,7 @@ export type SyncResult = { synced: number; failed: number; message?: string };
 type PendingPhoto = {
   id: string;
   storage_path: string;
+  taken_at: string | null;
   drive_status: string;
   created_at: string;
   submissions: { guest_name: string } | null;
@@ -47,7 +49,7 @@ export async function syncAlbumToDrive(
 
   const { data: rows } = await admin
     .from("photos")
-    .select("id, storage_path, drive_status, created_at, submissions(guest_name)")
+    .select("id, storage_path, taken_at, drive_status, created_at, submissions(guest_name)")
     .eq("album_id", albumId)
     .in("drive_status", ["pending", "failed", "skipped"])
     .order("created_at");
@@ -60,6 +62,12 @@ export async function syncAlbumToDrive(
     );
   }
   if (photos.length === 0) return { synced: 0, failed: 0 };
+  // Oldest photo first, so photos from the same day are numbered in order.
+  photos.sort(
+    (a, b) =>
+      (a.taken_at ?? "9").localeCompare(b.taken_at ?? "9") ||
+      a.storage_path.localeCompare(b.storage_path),
+  );
   const ids = photos.map((p) => p.id);
 
   const { data: connection } = await admin
@@ -113,6 +121,26 @@ export async function syncAlbumToDrive(
     return folder;
   };
 
+  // Names already used in each Drive folder, fetched once per folder.
+  const usedNames = new Map<string, Promise<Set<string>>>();
+  const nameFor = async (photo: PendingPhoto, inFolder: string) => {
+    let used = usedNames.get(inFolder);
+    if (!used) {
+      used = listFileNames(accessToken, inFolder).then(
+        (names) => new Set(names.map((n) => n.replace(/\.[^.]+$/, ""))),
+      );
+      usedNames.set(inFolder, used);
+    }
+    const taken = await used;
+    // "2026-12-31", then "2026-12-31 2", "2026-12-31 3" for more from that day.
+    const base = photo.taken_at?.slice(0, 10) ?? "No date";
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
+    taken.add(name);
+    const ext = photo.storage_path.split(".").pop() ?? "jpg";
+    return `${name}.${ext}`;
+  };
+
   for (const photo of photos) {
     try {
       const { data: file, error } = await admin.storage
@@ -120,15 +148,22 @@ export async function syncAlbumToDrive(
         .download(photo.storage_path);
       if (error || !file) throw new Error(error?.message ?? "Photo file is missing.");
 
+      const targetFolder = await folderFor(photo);
+      const fileName = await nameFor(photo, targetFolder);
       const driveFileId = await uploadFile(accessToken, {
-        name: driveFileName(photo),
+        name: fileName,
         mimeType: file.type || "application/octet-stream",
-        folderId: await folderFor(photo),
+        folderId: targetFolder,
         data: file,
       });
       await admin
         .from("photos")
-        .update({ drive_status: "synced", drive_file_id: driveFileId, drive_error: null })
+        .update({
+          drive_status: "synced",
+          drive_file_id: driveFileId,
+          drive_file_name: fileName,
+          drive_error: null,
+        })
         .eq("id", photo.id);
       synced++;
     } catch (e) {
@@ -190,13 +225,6 @@ async function ensureAlbumFolder(
     return current.drive_folder_id as string;
   }
   return created.id;
-}
-
-/** "Guest Name - 2.jpg", from a storage path like <album>/<submission>/1.jpg */
-function driveFileName(photo: PendingPhoto) {
-  const file = photo.storage_path.split("/").pop() ?? "0.jpg";
-  const [index, ext = "jpg"] = file.split(".");
-  return `${guestName(photo)} - ${Number(index) + 1}.${ext}`;
 }
 
 function guestName(photo: PendingPhoto) {

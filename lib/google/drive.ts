@@ -187,6 +187,27 @@ export async function findFolder(
   return (json.files?.[0]?.id as string) ?? null;
 }
 
+/** Names of everything the app can see directly inside a folder. */
+export async function listFileNames(accessToken: string, folderId: string) {
+  const names: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({
+      q: `'${folderId.replace(/'/g, "\\'")}' in parents and trashed = false`,
+      fields: "nextPageToken, files(name)",
+      pageSize: "1000",
+      supportsAllDrives: "true",
+      includeItemsFromAllDrives: "true",
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const res = await driveFetch(accessToken, `${DRIVE_API}/files?${params}`);
+    const json = await res.json();
+    for (const f of json.files ?? []) names.push(f.name as string);
+    pageToken = json.nextPageToken;
+  } while (pageToken);
+  return names;
+}
+
 export async function createFolder(
   accessToken: string,
   name: string,

@@ -1,16 +1,26 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { compressPhoto } from "@/lib/compress";
-import { IMAGE_TYPES, MAX_FILE_BYTES, PHOTO_BUCKET } from "@/lib/types";
+import { localNow, readTakenAt } from "@/lib/photo-date";
+import { IMAGE_TYPES, MAX_CAPTION_LENGTH, MAX_FILE_BYTES, PHOTO_BUCKET } from "@/lib/types";
 import { Fireworks } from "@/components/fireworks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-type Picked = { key: string; file: File; preview: string };
+type Picked = {
+  key: string;
+  file: File;
+  preview: string;
+  /** "YYYY-MM-DDTHH:mm", or "" when unknown. */
+  takenAt: string;
+  /** True while the date is the one read from the photo file. */
+  fromPhoto: boolean;
+  caption: string;
+};
 
 async function postJson(url: string, body: unknown) {
   const res = await fetch(url, {
@@ -53,7 +63,7 @@ export function GuestUpload({
     [maxPhotos],
   );
 
-  const addFiles = (list: FileList | null) => {
+  const addFiles = async (list: FileList | null) => {
     if (!list) return;
     setError(null);
     const images = Array.from(list).filter((f) => f.type.startsWith("image/"));
@@ -62,14 +72,32 @@ export function GuestUpload({
         `You can add up to ${maxPhotos} ${maxPhotos === 1 ? "photo" : "photos"}. Only the first ${remaining} ${remaining === 1 ? "was" : "were"} added.`,
       );
     }
-    const next = images.slice(0, remaining).map((file) => ({
-      key: crypto.randomUUID(),
-      file,
-      preview: URL.createObjectURL(file),
-    }));
-    setPicked((current) => [...current, ...next]);
+    const chosen = images.slice(0, remaining);
     if (fileInput.current) fileInput.current.value = "";
+    // Read the date from the original file: shrinking it later drops this data.
+    const next = await Promise.all(
+      chosen.map(async (file) => {
+        const takenAt = (await readTakenAt(file)) ?? "";
+        return {
+          key: crypto.randomUUID(),
+          file,
+          preview: URL.createObjectURL(file),
+          takenAt,
+          fromPhoto: takenAt !== "",
+          caption: "",
+        };
+      }),
+    );
+    setPicked((current) => [...current, ...next].slice(0, maxPhotos));
   };
+
+  const setCaption = (key: string, caption: string) =>
+    setPicked((current) => current.map((p) => (p.key === key ? { ...p, caption } : p)));
+
+  const setDate = (key: string, takenAt: string) =>
+    setPicked((current) =>
+      current.map((p) => (p.key === key ? { ...p, takenAt, fromPhoto: false } : p)),
+    );
 
   const remove = (key: string) => {
     setPicked((current) => {
@@ -122,7 +150,12 @@ export function GuestUpload({
       }
 
       setProgress("Finishing up…");
-      await postJson(`/api/guest/${token}/finish`, { name, submissionId });
+      await postJson(`/api/guest/${token}/finish`, {
+        name,
+        submissionId,
+        dates: Object.fromEntries(picked.map((p, i) => [i, p.takenAt || null])),
+        captions: Object.fromEntries(picked.map((p, i) => [i, p.caption])),
+      });
       setStatus("done");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -132,14 +165,11 @@ export function GuestUpload({
 
   if (status === "done") {
     return (
-      <div className="relative overflow-hidden rounded-2xl border bg-card px-6 py-16 text-center">
+      <div className="relative overflow-hidden rounded-lg bg-card px-6 py-14">
         <Fireworks intensity={1.6} />
         <div className="relative">
-          <p className="text-sm uppercase tracking-[0.3em] text-primary">Sent</p>
-          <h2 className="mt-3 text-4xl">
-            Cheers, <span className="text-gold italic">{name.trim()}</span>
-          </h2>
-          <p className="mx-auto mt-3 max-w-xs text-sm text-muted-foreground">
+          <h2 className="break-words text-4xl">Thanks, {name.trim()}.</h2>
+          <p className="mt-3 max-w-xs text-muted-foreground">
             Your {picked.length === 1 ? "photo is" : `${picked.length} photos are`} in{" "}
             {albumName}. Happy New Year!
           </p>
@@ -149,9 +179,10 @@ export function GuestUpload({
   }
 
   const sending = status === "sending";
+  const maxDate = localNow();
 
   return (
-    <form onSubmit={submit} className="space-y-6 rounded-2xl border bg-card p-6">
+    <form onSubmit={submit} className="space-y-6 rounded-lg bg-card p-6">
       <div className="space-y-2">
         <Label htmlFor="guest-name">Your name</Label>
         <Input
@@ -169,41 +200,69 @@ export function GuestUpload({
 
       <div className="space-y-3">
         <div className="flex items-baseline justify-between">
-          <Label htmlFor="guest-photos">Your photos</Label>
+          <span className="text-sm font-medium leading-none">Your photos</span>
           <span className="text-xs text-muted-foreground">
             {picked.length} of {maxPhotos} added
           </span>
         </div>
 
-        <ul className="grid grid-cols-3 gap-3">
+        <ul className="space-y-5">
           {picked.map((p, i) => (
-            <li key={p.key} className="relative">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={p.preview}
-                alt={`Selected photo ${i + 1}`}
-                className="aspect-square w-full rounded-lg bg-muted object-cover"
-              />
-              {!sending && (
-                <button
-                  type="button"
-                  onClick={() => remove(p.key)}
-                  aria-label={`Remove photo ${i + 1}`}
-                  className="absolute -right-2 -top-2 flex size-7 items-center justify-center rounded-full border bg-background text-foreground hover:bg-accent"
-                >
-                  <X className="size-4" aria-hidden />
-                </button>
-              )}
+            <li key={p.key} className="flex items-start gap-4">
+              <span className="print w-24 shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.preview} alt={`Selected photo ${i + 1}`} />
+              </span>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Label htmlFor={`taken-${p.key}`}>When was photo {i + 1} taken?</Label>
+                <Input
+                  id={`taken-${p.key}`}
+                  type="datetime-local"
+                  value={p.takenAt}
+                  max={maxDate}
+                  onChange={(e) => setDate(p.key, e.target.value)}
+                  disabled={sending}
+                  aria-describedby={`taken-hint-${p.key}`}
+                  className="h-10"
+                />
+                <p id={`taken-hint-${p.key}`} className="text-xs text-muted-foreground">
+                  {p.fromPhoto
+                    ? "Read from the photo. Change it if it's wrong."
+                    : p.takenAt
+                      ? "Set by you."
+                      : "This photo has no date saved in it. Add one if you know it."}
+                </p>
+                <Label htmlFor={`caption-${p.key}`} className="block pt-2">
+                  Caption <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Input
+                  id={`caption-${p.key}`}
+                  value={p.caption}
+                  onChange={(e) => setCaption(p.key, e.target.value)}
+                  maxLength={MAX_CAPTION_LENGTH}
+                  disabled={sending}
+                  className="h-10"
+                />
+                {!sending && (
+                  <button
+                    type="button"
+                    onClick={() => remove(p.key)}
+                    className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                  >
+                    Remove photo {i + 1}
+                  </button>
+                )}
+              </div>
             </li>
           ))}
           {remaining > 0 && !sending && (
             <li>
               <label
                 htmlFor="guest-photos"
-                className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-primary/50 text-xs text-primary hover:bg-primary/5 focus-within:ring-1 focus-within:ring-ring"
+                className="flex h-20 cursor-pointer items-center justify-center gap-2 rounded-sm border border-dashed border-primary/60 text-sm text-primary hover:bg-primary/10 focus-within:ring-1 focus-within:ring-ring"
               >
-                <ImagePlus className="size-6" aria-hidden />
-                Add {picked.length === 0 ? range : "more"}
+                <ImagePlus className="size-5" aria-hidden />
+                {picked.length === 0 ? `Add ${range}` : "Add another photo"}
                 <input
                   ref={fileInput}
                   id="guest-photos"
@@ -233,6 +292,9 @@ export function GuestUpload({
       >
         {sending ? progress : picked.length > 0 ? `Send ${picked.length === 1 ? "photo" : `${picked.length} photos`}` : "Send photos"}
       </Button>
+      <p className="text-center text-sm text-muted-foreground">
+        Only the host of this album will see your photos.
+      </p>
     </form>
   );
 }

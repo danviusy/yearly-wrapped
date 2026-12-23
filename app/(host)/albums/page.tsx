@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 
@@ -21,53 +20,55 @@ export default async function AlbumsPage() {
   const albums = (data ?? []) as AlbumRow[];
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-end justify-between gap-4">
-        <h1 className="text-4xl">Your albums</h1>
-        <Button asChild>
-          <Link href="/albums/new">
-            <Plus aria-hidden /> New album
-          </Link>
-        </Button>
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <h1 className="text-5xl">Your albums</h1>
+        {albums.length > 0 && (
+          <Button asChild>
+            <Link href="/albums/new">New album</Link>
+          </Button>
+        )}
       </div>
 
       {error && (
-        <p role="alert" className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm">
-          Could not load your albums. If this is a new project, run the SQL in{" "}
-          <code>supabase/migrations/0001_init.sql</code> first.
+        <p role="alert" className="mt-10 rounded-md bg-destructive/15 p-4 text-sm">
+          Your albums could not be loaded. If this is a new project, run the
+          SQL files in supabase/migrations first, then reload.
         </p>
       )}
 
       {!error && albums.length === 0 && (
-        <div className="rounded-xl border border-dashed p-12 text-center">
-          <p className="font-display text-2xl">No albums yet</p>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-            Create one for your New Year&rsquo;s party, then share the link so
-            everyone can add their photos.
+        <div className="mt-16 max-w-md">
+          <p className="text-2xl">Nothing here yet.</p>
+          <p className="mt-2 text-muted-foreground">
+            Make an album for your New Year&rsquo;s party, then send the link
+            so everyone can add their photos.
           </p>
           <Button asChild className="mt-6">
-            <Link href="/albums/new">Create your first album</Link>
+            <Link href="/albums/new">Make your first album</Link>
           </Button>
         </div>
       )}
 
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-10 divide-y border-y empty:hidden">
         {albums.map((album) => {
           const count = album.submissions[0]?.count ?? 0;
           return (
             <li key={album.id}>
               <Link
                 href={`/albums/${album.id}`}
-                className="block rounded-xl border bg-card p-5 transition-colors hover:border-primary/60"
+                className="group flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1 py-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
               >
-                <p className="truncate font-display text-2xl">{album.name}</p>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {count} {count === 1 ? "person has" : "people have"} added photos
-                </p>
-                <p className="mt-4 text-xs text-muted-foreground">
-                  Up to {album.max_photos} per person ·{" "}
-                  {album.is_open ? "Open" : "Closed"}
-                </p>
+                <span className="min-w-0 break-words text-3xl transition-colors group-hover:text-primary sm:text-4xl">
+                  {album.name}
+                </span>
+                <span className="text-sm text-muted-foreground">
+                  {count === 0
+                    ? "No photos yet"
+                    : `${count} ${count === 1 ? "person" : "people"} added photos`}
+                  {" · "}
+                  {album.is_open ? `up to ${album.max_photos} each` : "closed"}
+                </span>
               </Link>
             </li>
           );

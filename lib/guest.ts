@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { MAX_CAPTION_LENGTH } from "@/lib/types";
 
 export type GuestAlbum = {
   id: string;
@@ -17,6 +18,12 @@ export async function findAlbumByToken(token: string): Promise<GuestAlbum | null
     .eq("share_token", token)
     .maybeSingle();
   return data;
+}
+
+export function cleanCaption(value: unknown) {
+  if (typeof value !== "string") return null;
+  const caption = value.replace(/\s+/g, " ").trim().slice(0, MAX_CAPTION_LENGTH);
+  return caption || null;
 }
 
 export function cleanGuestName(value: unknown) {

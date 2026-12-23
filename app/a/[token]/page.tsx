@@ -17,10 +17,11 @@ export default async function GuestPage({
   const album = await findAlbumByToken(token);
 
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center gap-8 px-5 py-12">
+    <div className="horizon min-h-svh">
+    <main className="mx-auto flex w-full max-w-md flex-col gap-8 px-5 pb-16 pt-[10svh]">
       {!album ? (
         <Message
-          title="This link isn't valid"
+          title="This link isn’t valid"
           text="Check with the person who sent it to you. They may have a newer link."
         />
       ) : !album.is_open ? (
@@ -30,17 +31,11 @@ export default async function GuestPage({
         />
       ) : (
         <>
-          <header className="text-center">
-            <p className="text-sm uppercase tracking-[0.3em] text-primary">
-              You&rsquo;re invited to add to
-            </p>
-            <h1 className="mt-3 break-words text-5xl">
-              <span className="text-gold">{album.name}</span>
+          <header>
+            <p className="text-lg text-muted-foreground">Add your photos to</p>
+            <h1 className="mt-1 break-words text-5xl leading-[1.05] sm:text-6xl">
+              {album.name}
             </h1>
-            <p className="mt-3 text-sm text-muted-foreground">
-              Add {album.max_photos === 1 ? "1 photo" : `1 to ${album.max_photos} photos`}.
-              Only the host will see them.
-            </p>
           </header>
           <GuestUpload
             token={token}
@@ -50,14 +45,15 @@ export default async function GuestPage({
         </>
       )}
     </main>
+    </div>
   );
 }
 
 function Message({ title, text }: { title: string; text: string }) {
   return (
-    <div className="rounded-2xl border bg-card p-8 text-center">
-      <h1 className="break-words text-3xl">{title}</h1>
-      <p className="mt-3 text-sm text-muted-foreground">{text}</p>
+    <div>
+      <h1 className="break-words text-4xl">{title}</h1>
+      <p className="mt-3 text-lg text-muted-foreground">{text}</p>
     </div>
   );
 }

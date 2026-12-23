@@ -109,12 +109,10 @@ export function DriveSettings({
         </Button>
       </div>
 
-      <div className="rounded-lg border bg-background/40 p-4">
-        <p className="text-xs uppercase tracking-widest text-muted-foreground">
-          Destination folder
-        </p>
+      <div className="rounded-md bg-background/50 p-4">
+        <p className="text-sm text-muted-foreground">Photos go into</p>
         {folderName ? (
-          <p className="mt-1 flex items-center gap-2 font-display text-2xl">
+          <p className="mt-1 flex items-center gap-2 text-2xl">
             <FolderOpen className="size-5 text-primary" aria-hidden />
             {folderName}
           </p>
