@@ -121,6 +121,11 @@ export function GuestUpload({
       const blobs: Blob[] = [];
       for (const { file } of picked) {
         const blob = await compressPhoto(file);
+        if (blob === file && /hei[cf]/i.test(file.type)) {
+          throw new Error(
+            `Your browser can't read "${file.name}" (HEIC). Save it as a JPEG and add it again.`,
+          );
+        }
         if (!IMAGE_TYPES[blob.type]) {
           throw new Error(`"${file.name}" is not a photo type we can accept. Try a JPEG or PNG.`);
         }

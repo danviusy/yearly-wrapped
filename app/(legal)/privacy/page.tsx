@@ -64,12 +64,10 @@ export default function PrivacyPage() {
       <h3>Details inside photo files</h3>
       <p>
         Photo files can carry hidden details such as the camera model and the
-        place the photo was taken. Before upload, your browser usually makes a
-        smaller copy of each photo, and that copy does not include these
-        details. In some cases the original file is sent unchanged, for
-        example when your browser cannot make the copy, and then those details
-        stay in the file. If that matters to you, remove location data from a
-        photo before you add it.
+        place the photo was taken. Every photo is saved as a smaller copy
+        before it is kept, and that copy does not include these details. The
+        date a photo was taken is read in your browser first, so you can see
+        and change it.
       </p>
 
       <h3>Cookies</h3>

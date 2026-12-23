@@ -1,9 +1,13 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { compressForStorage } from "@/lib/compress-server";
 import { syncAlbumToDrive } from "@/lib/drive-sync";
 import { cleanCaption, cleanGuestName, findAlbumByToken } from "@/lib/guest";
 import { cleanTakenAt } from "@/lib/photo-date";
 import { PHOTO_BUCKET } from "@/lib/types";
 import { after, NextResponse, type NextRequest } from "next/server";
+
+// Compressing up to 10 photos can take longer than the default time limit.
+export const maxDuration = 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -52,16 +56,57 @@ export async function POST(
     return NextResponse.json({ error: "Could not save your photos. Please try again." }, { status: 500 });
   }
 
-  const paths = (objects ?? [])
+  const uploaded = (objects ?? [])
     .filter((o) => o.id)
     .map((o) => `${folder}/${o.name}`);
-  if (paths.length < 1) {
+  if (uploaded.length < 1) {
     return NextResponse.json({ error: "No photos were uploaded. Please try again." }, { status: 400 });
   }
-  if (paths.length > album.max_photos) {
+  if (uploaded.length > album.max_photos) {
+    await admin.storage.from(PHOTO_BUCKET).remove(uploaded);
     return NextResponse.json(
       { error: `You can attach at most ${album.max_photos} photos.` },
       { status: 400 },
+    );
+  }
+
+  // Every photo is compressed here, on the server, before it is recorded.
+  // What the browser uploaded is only a temporary file until this succeeds.
+  const bucket = admin.storage.from(PHOTO_BUCKET);
+  type Result = { ok: true; path: string } | { ok: false; original: string };
+  const results = await Promise.all(
+    uploaded.map(async (original): Promise<Result> => {
+      try {
+        const { data: file, error } = await bucket.download(original);
+        if (error || !file) throw new Error(error?.message ?? "missing file");
+        const stored = await compressForStorage(Buffer.from(await file.arrayBuffer()));
+
+        const path = original.replace(/\.[^./]+$/, ".jpg");
+        const { error: saveError } = await bucket.upload(path, stored.data, {
+          contentType: stored.contentType,
+          upsert: true,
+        });
+        if (saveError) throw new Error(saveError.message);
+        if (path !== original) await bucket.remove([original]);
+        return { ok: true, path };
+      } catch (e) {
+        console.error("Could not compress photo", original, e);
+        return { ok: false, original };
+      }
+    }),
+  );
+
+  const paths = results.flatMap((r) => (r.ok ? [r.path] : []));
+  const failed = results.find((r) => !r.ok);
+  if (failed && !failed.ok) {
+    // Nothing is kept from a submission that could not be fully processed.
+    await bucket.remove([...new Set([...uploaded, ...paths])]);
+    const position = Number(failed.original.split("/").pop()?.split(".")[0]) + 1;
+    return NextResponse.json(
+      {
+        error: `Photo ${position} could not be read as an image. Try saving it as a JPEG or PNG and add it again.`,
+      },
+      { status: 422 },
     );
   }
 
