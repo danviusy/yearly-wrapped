@@ -161,7 +161,11 @@ export function DeleteSubmissionButton({
         disabled={pending}
         className="text-muted-foreground hover:text-red-200"
         onClick={() => {
-          if (window.confirm(`Remove ${guestName}'s photos from this album?`)) {
+          if (
+            window.confirm(
+              `Remove ${guestName}'s photos from this album? Copies in Google Drive are moved to the Drive bin.`,
+            )
+          ) {
             run(() => deleteSubmission(albumId, submissionId));
           }
         }}

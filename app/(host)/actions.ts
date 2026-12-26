@@ -11,6 +11,7 @@ import {
   getAccessToken,
   getFolder,
   revokeToken,
+  trashFile,
 } from "@/lib/google/drive";
 import { MAX_PHOTOS_CEILING, PHOTO_BUCKET } from "@/lib/types";
 
@@ -114,17 +115,43 @@ export async function deleteAlbum(albumId: string): Promise<ActionResult> {
   redirect("/albums");
 }
 
+/** Removes one guest's photos from the album and from the host's Google Drive. */
 export async function deleteSubmission(
   albumId: string,
   submissionId: string,
 ): Promise<ActionResult> {
-  const { supabase } = await requireHost();
+  const { supabase, userId } = await requireHost();
 
+  // Row-level security limits this to submissions in the host's own albums.
   const { data: photos, error: readError } = await supabase
     .from("photos")
-    .select("storage_path")
+    .select("storage_path, drive_file_id")
     .eq("submission_id", submissionId);
   if (readError) return { error: "Could not remove this submission." };
+
+  // Drive first: if that fails nothing has been removed yet, so the host can
+  // simply try again.
+  const driveFileIds = (photos ?? []).flatMap((p) => (p.drive_file_id ? [p.drive_file_id] : []));
+  if (driveFileIds.length > 0) {
+    const admin = createAdminClient();
+    const { data: connection } = await admin
+      .from("drive_connections")
+      .select("refresh_token")
+      .eq("user_id", userId)
+      .maybeSingle();
+    // With Drive disconnected there is no way to reach the copies; they stay.
+    if (connection) {
+      try {
+        const accessToken = await getAccessToken(connection.refresh_token);
+        await Promise.all(driveFileIds.map((id) => trashFile(accessToken, id)));
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : "Google Drive did not respond.";
+        return {
+          error: `Nothing was removed, because the copies in Google Drive could not be removed. ${reason}`,
+        };
+      }
+    }
+  }
 
   const paths = (photos ?? []).map((p) => p.storage_path);
   if (paths.length > 0) {

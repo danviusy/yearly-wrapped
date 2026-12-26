@@ -237,6 +237,27 @@ export async function deleteFile(accessToken: string, fileId: string) {
   ).catch(() => {});
 }
 
+/**
+ * Moves a file to the Drive bin, where its owner can restore it for 30 days.
+ * A file that is already gone counts as done.
+ */
+export async function trashFile(accessToken: string, fileId: string) {
+  try {
+    await driveFetch(
+      accessToken,
+      `${DRIVE_API}/files/${encodeURIComponent(fileId)}?supportsAllDrives=true&fields=id`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ trashed: true }),
+      },
+    );
+  } catch (e) {
+    if (e instanceof DriveError && e.status === 404) return;
+    throw e;
+  }
+}
+
 /** Uploads one file into a folder and returns the new Drive file id. */
 export async function uploadFile(
   accessToken: string,
