@@ -207,7 +207,7 @@ create policy "Hosts read photo files in their albums"
     bucket_id = 'photos'
     and exists (
       select 1 from public.albums a
-      where a.id::text = (storage.foldername(name))[1]
+      where a.id::text = (storage.foldername(objects.name))[1]
         and a.host_id = (select auth.uid())
     )
   );
@@ -218,7 +218,7 @@ create policy "Hosts delete photo files in their albums"
     bucket_id = 'photos'
     and exists (
       select 1 from public.albums a
-      where a.id::text = (storage.foldername(name))[1]
+      where a.id::text = (storage.foldername(objects.name))[1]
         and a.host_id = (select auth.uid())
     )
   );

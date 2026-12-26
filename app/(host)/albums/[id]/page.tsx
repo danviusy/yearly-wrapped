@@ -29,7 +29,7 @@ export default async function AlbumPage({
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
 
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("albums")
     .select(
       "*, submissions(id, guest_name, created_at, photos(id, storage_path, taken_at, caption, drive_file_name, drive_status, drive_error))",
@@ -37,6 +37,21 @@ export default async function AlbumPage({
     .eq("id", id)
     .order("created_at", { referencedTable: "submissions", ascending: false })
     .maybeSingle();
+  if (error) {
+    // Most often: the database is missing a column from a newer SQL file.
+    console.error("Could not load album", error);
+    return (
+      <div className="max-w-xl">
+        <h1 className="text-4xl">This album couldn&rsquo;t be loaded</h1>
+        <p role="alert" className="mt-4 text-muted-foreground">
+          The database is missing something this page needs. Run every SQL
+          file in supabase/migrations, in order, in the Supabase SQL Editor,
+          then reload.
+        </p>
+        <p className="mt-3 text-sm text-muted-foreground">Details: {error.message}</p>
+      </div>
+    );
+  }
   if (!data) notFound();
   const album = data as AlbumWithSubmissions;
 
