@@ -32,7 +32,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Your albums.</strong> The album names and settings you
-          choose.
+          choose. If you join someone&rsquo;s album as a co-host, its owner
+          sees your name and email address.
         </li>
         <li>
           <strong>Your Google Drive connection, if you turn it on.</strong> We
@@ -80,7 +81,11 @@ export default function PrivacyPage() {
       <h2>How we use it</h2>
       <ul>
         <li>To show a host the photos, names, dates and captions sent to their albums.</li>
-        <li>To copy those photos into the host&rsquo;s Google Drive, if they have connected it.</li>
+        <li>
+          To copy those photos, and a table listing each photo&rsquo;s file
+          name, caption and sender, into the host&rsquo;s Google Drive, if they
+          have connected it.
+        </li>
         <li>To keep the service working and to stop misuse.</li>
       </ul>
       <p>We do not sell personal information and we do not use it for advertising.</p>
@@ -88,9 +93,10 @@ export default function PrivacyPage() {
       <h2>Who can see it</h2>
       <ul>
         <li>
-          <strong>The host of the album.</strong> Only the host sees what
-          guests send. A share link lets people add photos. It does not let
-          them see anyone else&rsquo;s.
+          <strong>The hosts of the album.</strong> Only the host who made the
+          album, and any co-hosts they invite, see what guests send. A share
+          link lets people add photos. It does not let them see anyone
+          else&rsquo;s.
         </li>
         <li>
           <strong>The host&rsquo;s Google Drive.</strong> Once a photo has been

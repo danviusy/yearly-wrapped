@@ -5,14 +5,22 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { siteUrl } from "@/lib/utils";
 import { formatTakenAt } from "@/lib/photo-date";
-import { PHOTO_TABLE_HEADINGS, photoTableRow, sortPhotoTable } from "@/lib/photo-table";
+import {
+  PHOTO_TABLE_HEADINGS,
+  photoTableFileName,
+  photoTableRow,
+  sortPhotoTable,
+} from "@/lib/photo-table";
 import { PHOTO_BUCKET, type Album, type Submission } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { ShareLink } from "@/components/share-link";
 import {
   AlbumSettings,
+  CohostPanel,
   DeleteSubmissionButton,
+  LeaveAlbumButton,
   RetrySyncButton,
+  type Cohost,
 } from "@/components/album-controls";
 
 type AlbumWithSubmissions = Album & { submissions: Submission[] };
@@ -68,15 +76,32 @@ export default async function AlbumPage({
   }
 
   const { data: claims } = await supabase.auth.getClaims();
+  const isOwner = album.host_id === claims?.claims?.sub;
+
+  // Photos always go to the album owner's Drive, whoever is looking.
   const { data: drive } = await createAdminClient()
     .from("drive_connections")
     .select("root_folder_name")
-    .eq("user_id", claims?.claims?.sub ?? "")
+    .eq("user_id", album.host_id)
     .maybeSingle();
+
+  // The owner sees the invite link and every co-host; the database returns
+  // neither to a co-host.
+  const { data: invite } = isOwner
+    ? await supabase.from("album_invites").select("token").eq("album_id", album.id).maybeSingle()
+    : { data: null };
+  const { data: members } = isOwner
+    ? await supabase
+        .from("album_members")
+        .select("user_id, email, name")
+        .eq("album_id", album.id)
+        .order("created_at")
+    : { data: null };
 
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
   const shareUrl = `${siteUrl(origin)}/a/${album.share_token}`;
+  const inviteUrl = invite?.token ? `${siteUrl(origin)}/join/${invite.token}` : null;
 
   const allPhotos = album.submissions.flatMap((s) => s.photos);
   const tableRows = sortPhotoTable(
@@ -98,6 +123,7 @@ export default async function AlbumPage({
           ? "No photos yet"
           : `${allPhotos.length} ${allPhotos.length === 1 ? "photo" : "photos"} from ${album.submissions.length} ${album.submissions.length === 1 ? "person" : "people"}`}
         {album.is_open ? "" : " · closed"}
+        {isOwner ? "" : " · you are a co-host"}
       </p>
 
       <section className="mt-10 grid gap-x-12 gap-y-8 rounded-lg bg-card p-6 md:grid-cols-[1.2fr_1fr]">
@@ -114,7 +140,7 @@ export default async function AlbumPage({
           <h2 className="text-xl font-medium">Google Drive</h2>
           {drive?.root_folder_name ? (
             <p className="text-sm text-muted-foreground">
-              Copies go to{" "}
+              Copies go to {isOwner ? "" : "the owner’s Drive, in "}
               <span className="text-foreground">
                 {drive.root_folder_name} / {album.name}
                 {album.drive_per_person && " / each person's name"}
@@ -124,12 +150,23 @@ export default async function AlbumPage({
                   ? ". Everything is in Drive."
                   : `. ${notInDrive.length} of ${allPhotos.length} not copied yet.`)}
             </p>
-          ) : (
+          ) : isOwner ? (
             <p className="text-sm text-muted-foreground">
               Not set up, so photos are kept here only.{" "}
               <Link href="/settings" className="text-primary underline underline-offset-4">
                 Connect Google Drive
               </Link>
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              The album&rsquo;s owner hasn&rsquo;t set up Google Drive, so
+              photos are kept here only.
+            </p>
+          )}
+          {drive?.root_folder_name && album.drive_table_file_id && (
+            <p className="text-sm text-muted-foreground">
+              The photo table is kept there too, as &ldquo;{photoTableFileName(album.name)}&rdquo;,
+              and updates whenever photos come in.
             </p>
           )}
           {driveError && (
@@ -149,7 +186,27 @@ export default async function AlbumPage({
             maxPhotos={album.max_photos}
             isOpen={album.is_open}
             drivePerPerson={album.drive_per_person}
+            isOwner={isOwner}
           />
+        </div>
+
+        <div className="space-y-3 md:col-span-2">
+          <h2 className="text-xl font-medium">Co-hosts</h2>
+          {isOwner ? (
+            <CohostPanel
+              albumId={album.id}
+              inviteUrl={inviteUrl}
+              cohosts={(members ?? []) as Cohost[]}
+            />
+          ) : (
+            <>
+              <p className="text-sm text-muted-foreground">
+                You co-host this album. You can do what the owner can, except
+                delete it or change its Google Drive setup.
+              </p>
+              <LeaveAlbumButton albumId={album.id} albumName={album.name} />
+            </>
+          )}
         </div>
       </section>
 

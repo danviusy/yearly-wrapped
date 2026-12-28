@@ -258,6 +258,35 @@ export async function trashFile(accessToken: string, fileId: string) {
   }
 }
 
+/**
+ * Replaces the contents of a file the app created earlier. Returns false when
+ * that file no longer exists or is in the bin, so the caller can make a new one.
+ */
+export async function replaceFileContents(
+  accessToken: string,
+  fileId: string,
+  data: Blob,
+  mimeType: string,
+) {
+  const id = encodeURIComponent(fileId);
+  try {
+    const res = await driveFetch(
+      accessToken,
+      `${DRIVE_API}/files/${id}?supportsAllDrives=true&fields=id,trashed`,
+    );
+    if ((await res.json()).trashed) return false;
+    await driveFetch(
+      accessToken,
+      `https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media&supportsAllDrives=true&fields=id`,
+      { method: "PATCH", headers: { "Content-Type": mimeType }, body: data },
+    );
+    return true;
+  } catch (e) {
+    if (e instanceof DriveError && e.status === 404) return false;
+    throw e;
+  }
+}
+
 /** Uploads one file into a folder and returns the new Drive file id. */
 export async function uploadFile(
   accessToken: string,

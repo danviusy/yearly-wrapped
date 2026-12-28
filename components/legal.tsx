@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 /** Set NEXT_PUBLIC_CONTACT_EMAIL in the environment. */
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "";
 
-export const LEGAL_UPDATED = "24 December 2026";
+export const LEGAL_UPDATED = "28 December 2026";
 
 /** How to reach whoever runs this site, as a sentence fragment. */
 export function ContactLine() {

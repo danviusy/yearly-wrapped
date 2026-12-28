@@ -65,8 +65,8 @@ export default async function Home() {
               <div>
                 <dt className="font-medium">Your friends open the link</dt>
                 <dd className="mt-1 max-w-md text-muted-foreground">
-                  They type their name, pick their photos and send. Only you
-                  see what comes in.
+                  They type their name, pick their photos and send. Only you,
+                  and any co-hosts you invite, see what comes in.
                 </dd>
               </div>
               <div>

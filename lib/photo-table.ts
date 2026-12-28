@@ -33,3 +33,27 @@ export function sortPhotoTable(rows: PhotoTableRow[]) {
       a.storagePath.localeCompare(b.storagePath),
   );
 }
+
+/**
+ * One spreadsheet cell. Quotes are doubled, and text that a spreadsheet would
+ * run as a formula (guests type the captions and names) is made plain text.
+ */
+function cell(value: string) {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** The table as CSV text, for the download and for the copy kept in Drive. */
+export function buildPhotoCsv(rows: PhotoTableRow[]) {
+  const lines = [
+    PHOTO_TABLE_HEADINGS.map(cell).join(","),
+    ...rows.map((r) => [r.photo, r.caption, r.from].map(cell).join(",")),
+  ];
+  // The leading mark tells Excel the file is UTF-8, so accents and emoji survive.
+  return "\uFEFF" + lines.join("\r\n") + "\r\n";
+}
+
+/** "New Years photos.csv" */
+export function photoTableFileName(albumName: string) {
+  return `${albumName} photos.csv`;
+}

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export function ShareLink({ url }: { url: string }) {
+export function ShareLink({ url, label = "Share link" }: { url: string; label?: string }) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
@@ -22,7 +22,7 @@ export function ShareLink({ url }: { url: string }) {
       <input
         readOnly
         value={url}
-        aria-label="Share link"
+        aria-label={label}
         onFocus={(e) => e.currentTarget.select()}
         className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background/60 px-3 font-mono text-xs"
       />

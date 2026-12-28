@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { syncAlbumToDrive } from "@/lib/drive-sync";
+import { refreshDriveTable, syncAlbumToDrive } from "@/lib/drive-sync";
 import {
   DriveError,
   createFolder,
@@ -20,10 +20,31 @@ export type ActionResult = { error?: string; message?: string };
 async function requireHost() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims?.sub;
-  if (!userId) redirect("/");
-  return { supabase, userId };
+  const claims = data?.claims;
+  const userId = claims?.sub;
+  if (!claims || !userId) redirect("/");
+  return { supabase, userId, claims };
 }
+
+type Db = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * What the signed-in user is on an album: its owner, a co-host, or (null)
+ * neither. The read goes through row-level security, which only returns
+ * albums the user owns or co-hosts.
+ */
+async function albumRole(supabase: Db, userId: string, albumId: string) {
+  if (typeof albumId !== "string" || !/^[0-9a-f-]{36}$/.test(albumId)) return null;
+  const { data } = await supabase
+    .from("albums")
+    .select("id, host_id")
+    .eq("id", albumId)
+    .maybeSingle();
+  if (!data) return null;
+  return { ownerId: data.host_id as string, isOwner: data.host_id === userId };
+}
+
+const OWNER_ONLY = "Only the album's owner can do that.";
 
 function parseMaxPhotos(value: unknown) {
   const n = Number(value);
@@ -70,7 +91,9 @@ export async function updateAlbum(
   albumId: string,
   changes: { max_photos?: number; is_open?: boolean; drive_per_person?: boolean },
 ): Promise<ActionResult> {
-  const { supabase } = await requireHost();
+  const { supabase, userId } = await requireHost();
+  const role = await albumRole(supabase, userId, albumId);
+  if (!role) return { error: "Album not found." };
 
   const update: typeof changes = {};
   if (changes.max_photos !== undefined) {
@@ -85,8 +108,15 @@ export async function updateAlbum(
     update.drive_per_person = Boolean(changes.drive_per_person);
   }
 
-  // Row-level security limits this to the host's own album.
-  const { error } = await supabase.from("albums").update(update).eq("id", albumId);
+  // Where photos go in Google Drive is the owner's decision alone.
+  if (!role.isOwner && update.drive_per_person !== undefined) {
+    return { error: "Only the album's owner can change Google Drive settings." };
+  }
+
+  // The database lets only the owner change an album. A co-host's change is
+  // limited to the two upload settings above and written by the server.
+  const db = role.isOwner ? supabase : createAdminClient();
+  const { error } = await db.from("albums").update(update).eq("id", albumId);
   if (error) return { error: "Could not save the change." };
 
   revalidatePath(`/albums/${albumId}`);
@@ -94,7 +124,12 @@ export async function updateAlbum(
 }
 
 export async function deleteAlbum(albumId: string): Promise<ActionResult> {
-  const { supabase } = await requireHost();
+  const { supabase, userId } = await requireHost();
+  const role = await albumRole(supabase, userId, albumId);
+  if (!role) return { error: "Album not found." };
+  // Checked before anything is touched: a co-host is able to remove photo
+  // files, so this must stop them before the files go.
+  if (!role.isOwner) return { error: OWNER_ONLY };
 
   const { data: photos, error: readError } = await supabase
     .from("photos")
@@ -115,17 +150,19 @@ export async function deleteAlbum(albumId: string): Promise<ActionResult> {
   redirect("/albums");
 }
 
-/** Removes one guest's photos from the album and from the host's Google Drive. */
+/** Removes one guest's photos from the album and from the owner's Google Drive. */
 export async function deleteSubmission(
   albumId: string,
   submissionId: string,
 ): Promise<ActionResult> {
   const { supabase, userId } = await requireHost();
+  const role = await albumRole(supabase, userId, albumId);
+  if (!role) return { error: "Album not found." };
 
-  // Row-level security limits this to submissions in the host's own albums.
   const { data: photos, error: readError } = await supabase
     .from("photos")
     .select("storage_path, drive_file_id")
+    .eq("album_id", albumId)
     .eq("submission_id", submissionId);
   if (readError) return { error: "Could not remove this submission." };
 
@@ -137,7 +174,7 @@ export async function deleteSubmission(
     const { data: connection } = await admin
       .from("drive_connections")
       .select("refresh_token")
-      .eq("user_id", userId)
+      .eq("user_id", role.ownerId)
       .maybeSingle();
     // With Drive disconnected there is no way to reach the copies; they stay.
     if (connection) {
@@ -159,17 +196,132 @@ export async function deleteSubmission(
     if (error) return { error: "Could not remove this submission's photos." };
   }
 
-  const { error } = await supabase.from("submissions").delete().eq("id", submissionId);
+  const { error } = await supabase
+    .from("submissions")
+    .delete()
+    .eq("album_id", albumId)
+    .eq("id", submissionId);
   if (error) return { error: "Could not remove this submission." };
+
+  // Take the removed photos out of the table kept in Drive as well.
+  try {
+    await refreshDriveTable(albumId);
+  } catch (e) {
+    console.error("Could not update the photo table in Drive", e);
+  }
 
   revalidatePath(`/albums/${albumId}`);
   return {};
 }
 
+// ---------------------------------------------------------------------------
+// Co-hosts
+// ---------------------------------------------------------------------------
+
+/** Makes a fresh co-host invite link for an album. Any earlier link stops working. */
+export async function createCohostInvite(albumId: string): Promise<ActionResult> {
+  const { supabase, userId } = await requireHost();
+  const role = await albumRole(supabase, userId, albumId);
+  if (!role) return { error: "Album not found." };
+  if (!role.isOwner) return { error: OWNER_ONLY };
+
+  await supabase.from("album_invites").delete().eq("album_id", albumId);
+  const { error } = await supabase.from("album_invites").insert({ album_id: albumId });
+  if (error) return { error: "Could not create the invite link." };
+
+  revalidatePath(`/albums/${albumId}`);
+  return {};
+}
+
+/** Turns the co-host invite link off. People who already joined stay. */
+export async function disableCohostInvite(albumId: string): Promise<ActionResult> {
+  const { supabase, userId } = await requireHost();
+  const role = await albumRole(supabase, userId, albumId);
+  if (!role) return { error: "Album not found." };
+  if (!role.isOwner) return { error: OWNER_ONLY };
+
+  const { error } = await supabase.from("album_invites").delete().eq("album_id", albumId);
+  if (error) return { error: "Could not turn the invite link off." };
+
+  revalidatePath(`/albums/${albumId}`);
+  return {};
+}
+
+/** The owner removes a co-host. */
+export async function removeCohost(albumId: string, memberId: string): Promise<ActionResult> {
+  const { supabase, userId } = await requireHost();
+  const role = await albumRole(supabase, userId, albumId);
+  if (!role) return { error: "Album not found." };
+  if (!role.isOwner) return { error: OWNER_ONLY };
+
+  const { error } = await supabase
+    .from("album_members")
+    .delete()
+    .eq("album_id", albumId)
+    .eq("user_id", memberId);
+  if (error) return { error: "Could not remove this co-host." };
+
+  revalidatePath(`/albums/${albumId}`);
+  return {};
+}
+
+/** A co-host removes themselves from an album. */
+export async function leaveAlbum(albumId: string): Promise<ActionResult> {
+  const { supabase, userId } = await requireHost();
+
+  const { error } = await supabase
+    .from("album_members")
+    .delete()
+    .eq("album_id", albumId)
+    .eq("user_id", userId);
+  if (error) return { error: "Could not leave the album." };
+
+  revalidatePath("/albums");
+  redirect("/albums");
+}
+
+/** A signed-in user accepts a co-host invite link. */
+export async function joinAlbum(token: string): Promise<ActionResult> {
+  const { userId, claims } = await requireHost();
+  if (typeof token !== "string" || !/^[a-f0-9]{32}$/.test(token)) {
+    return { error: "This invite link isn't valid." };
+  }
+
+  // The invite table is owner-only, so the server looks the link up itself.
+  const admin = createAdminClient();
+  const { data: invite } = await admin
+    .from("album_invites")
+    .select("album_id, albums(host_id)")
+    .eq("token", token)
+    .maybeSingle();
+  if (!invite) return { error: "This invite link is no longer active." };
+
+  const owner = (invite.albums as unknown as { host_id: string } | null)?.host_id;
+  if (owner !== userId) {
+    const metadata = (claims.user_metadata ?? {}) as { full_name?: string; name?: string };
+    const { error } = await admin.from("album_members").upsert(
+      {
+        album_id: invite.album_id,
+        user_id: userId,
+        email: typeof claims.email === "string" ? claims.email : null,
+        name: metadata.full_name ?? metadata.name ?? null,
+      },
+      { onConflict: "album_id,user_id", ignoreDuplicates: true },
+    );
+    if (error) {
+      console.error("joinAlbum", error);
+      return { error: "Could not add you to the album. Please try again." };
+    }
+  }
+
+  revalidatePath("/albums");
+  redirect(`/albums/${invite.album_id}`);
+}
+
 export async function retryDriveSync(albumId: string): Promise<ActionResult> {
   const { supabase } = await requireHost();
 
-  // Confirms the album belongs to this host before the server-side sync runs.
+  // Confirms the user owns or co-hosts the album before the server-side sync runs.
   const { data: album } = await supabase
     .from("albums")
     .select("id")

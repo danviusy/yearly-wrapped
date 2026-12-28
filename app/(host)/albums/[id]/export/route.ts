@@ -1,5 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
-import { PHOTO_TABLE_HEADINGS, photoTableRow, sortPhotoTable } from "@/lib/photo-table";
+import {
+  buildPhotoCsv,
+  photoTableFileName,
+  photoTableRow,
+  sortPhotoTable,
+} from "@/lib/photo-table";
 import { NextResponse, type NextRequest } from "next/server";
 
 type Row = {
@@ -8,15 +13,6 @@ type Row = {
   storage_path: string;
   submissions: { guest_name: string } | null;
 };
-
-/**
- * One spreadsheet cell. Quotes are doubled, and text that a spreadsheet would
- * run as a formula (guests type the captions and names) is made plain text.
- */
-function cell(value: string) {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return `"${safe.replace(/"/g, '""')}"`;
-}
 
 /** Downloads the album's photos as a table: photo name, caption, who sent it. */
 export async function GET(
@@ -28,7 +24,8 @@ export async function GET(
     return NextResponse.json({ error: "Album not found." }, { status: 404 });
   }
 
-  // Row-level security limits both queries to the signed-in host's own album.
+  // Row-level security limits both queries to the signed-in user's albums: ones
+  // they own or co-host.
   const supabase = await createClient();
   const { data: album } = await supabase
     .from("albums")
@@ -53,18 +50,13 @@ export async function GET(
     ),
   );
 
-  const lines = [
-    PHOTO_TABLE_HEADINGS.map(cell).join(","),
-    ...rows.map((r) => [r.photo, r.caption, r.from].map(cell).join(",")),
-  ];
-  // The leading mark tells Excel the file is UTF-8, so accents and emoji survive.
-  const csv = "\uFEFF" + lines.join("\r\n") + "\r\n";
+  const csv = buildPhotoCsv(rows);
 
   const plainName = album.name.replace(/[^\w .-]+/g, "").trim() || "album";
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${plainName} photos.csv"; filename*=UTF-8''${encodeURIComponent(`${album.name} photos.csv`)}`,
+      "Content-Disposition": `attachment; filename="${plainName} photos.csv"; filename*=UTF-8''${encodeURIComponent(photoTableFileName(album.name))}`,
       "Cache-Control": "no-store",
     },
   });

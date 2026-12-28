@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 
 type AlbumRow = {
   id: string;
+  host_id: string;
   name: string;
   max_photos: number;
   is_open: boolean;
@@ -15,9 +16,11 @@ export default async function AlbumsPage() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("albums")
-    .select("id, name, max_photos, is_open, created_at, submissions(count)")
+    .select("id, host_id, name, max_photos, is_open, created_at, submissions(count)")
     .order("created_at", { ascending: false });
   const albums = (data ?? []) as AlbumRow[];
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub;
 
   return (
     <div>
@@ -68,6 +71,7 @@ export default async function AlbumsPage() {
                     : `${count} ${count === 1 ? "person" : "people"} added photos`}
                   {" · "}
                   {album.is_open ? `up to ${album.max_photos} each` : "closed"}
+                  {album.host_id !== userId && " · you co-host"}
                 </span>
               </Link>
             </li>

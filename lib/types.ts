@@ -9,6 +9,8 @@ export type Album = {
   drive_folder_id: string | null;
   /** True: photos go in a subfolder per guest inside the album folder. */
   drive_per_person: boolean;
+  /** The photo table (CSV) the app keeps up to date in the Drive folder. */
+  drive_table_file_id: string | null;
   is_open: boolean;
   created_at: string;
 };

@@ -3,13 +3,24 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
-export function GoogleSignInButton() {
+export function GoogleSignInButton({
+  next,
+  tone = "gold",
+}: {
+  /** Page inside the app to return to after signing in. */
+  next?: string;
+  /** The background the button sits on. */
+  tone?: "gold" | "night";
+}) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const signIn = async () => {
     setLoading(true);
     setError(null);
+    if (next) {
+      document.cookie = `after_sign_in=${encodeURIComponent(next)}; path=/; max-age=600; samesite=lax`;
+    }
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -22,11 +33,16 @@ export function GoogleSignInButton() {
   };
 
   return (
-    <div className="flex flex-col items-start gap-2 sm:items-end">
+    <div className={`flex flex-col items-start gap-2 ${tone === "gold" ? "sm:items-end" : ""}`}>
       <button
         onClick={signIn}
         disabled={loading}
-        className="inline-flex h-12 items-center gap-3 rounded-md bg-[var(--night)] px-5 text-base font-medium text-white transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--night)] disabled:opacity-70 motion-reduce:transition-none"
+        className={
+          "inline-flex h-12 items-center gap-3 rounded-md px-5 text-base font-medium transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-70 motion-reduce:transition-none " +
+          (tone === "gold"
+            ? "bg-[var(--night)] text-white focus-visible:outline-[var(--night)]"
+            : "bg-white text-[var(--night)] focus-visible:outline-white")
+        }
       >
         <span className="flex size-7 items-center justify-center rounded-full bg-white">
           <GoogleLogo />
@@ -34,7 +50,7 @@ export function GoogleSignInButton() {
         {loading ? "Opening Google…" : "Sign in with Google"}
       </button>
       {error && (
-        <p role="alert" className="text-sm font-medium text-[#7a1010]">
+        <p role="alert" className={`text-sm font-medium ${tone === "gold" ? "text-[#7a1010]" : "text-red-300"}`}>
           {error}
         </p>
       )}

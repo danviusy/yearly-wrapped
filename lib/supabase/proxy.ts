@@ -56,6 +56,7 @@ export async function updateSession(request: NextRequest) {
     path === "/privacy" ||
     path === "/terms" ||
     path.startsWith("/a/") ||
+    path.startsWith("/join/") ||
     path.startsWith("/auth") ||
     path.startsWith("/api/guest/");
 

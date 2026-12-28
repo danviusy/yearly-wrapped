@@ -8,8 +8,15 @@ import {
   getAccessToken,
   getFolder,
   listFileNames,
+  replaceFileContents,
   uploadFile,
 } from "@/lib/google/drive";
+import {
+  buildPhotoCsv,
+  photoTableFileName,
+  photoTableRow,
+  sortPhotoTable,
+} from "@/lib/photo-table";
 import { PHOTO_BUCKET } from "@/lib/types";
 
 export type SyncResult = { synced: number; failed: number; message?: string };
@@ -176,7 +183,110 @@ export async function syncAlbumToDrive(
     }
   }
 
+  // The table in Drive lists every photo, so refresh it after each batch.
+  try {
+    await writeDriveTable(admin, accessToken, album.id);
+  } catch (e) {
+    console.error("Could not update the photo table in Drive", e);
+  }
+
   return { synced, failed, message: failed ? lastError : undefined };
+}
+
+/**
+ * Brings the album's photo table in Google Drive up to date. For changes that
+ * are not a new upload, such as a host removing someone's photos. Does nothing
+ * when Drive is not set up for the album yet.
+ */
+export async function refreshDriveTable(albumId: string) {
+  const admin = createAdminClient();
+  const { data: album } = await admin
+    .from("albums")
+    .select("host_id, drive_folder_id")
+    .eq("id", albumId)
+    .maybeSingle();
+  if (!album?.drive_folder_id) return;
+
+  const { data: connection } = await admin
+    .from("drive_connections")
+    .select("refresh_token")
+    .eq("user_id", album.host_id)
+    .maybeSingle();
+  if (!connection) return;
+
+  const accessToken = await getAccessToken(connection.refresh_token);
+  await writeDriveTable(admin, accessToken, albumId);
+}
+
+/**
+ * Writes "<album name> photos.csv" into the album's Drive folder: one row per
+ * photo with its file name, caption and who sent it. The same file is
+ * overwritten each time, so a link to it stays valid.
+ */
+async function writeDriveTable(admin: SupabaseClient, accessToken: string, albumId: string) {
+  const { data: album } = await admin
+    .from("albums")
+    .select("id, name, drive_folder_id, drive_table_file_id")
+    .eq("id", albumId)
+    .single();
+  if (!album?.drive_folder_id) return;
+
+  const { data: photos, error } = await admin
+    .from("photos")
+    .select("drive_file_name, caption, storage_path, submissions(guest_name)")
+    .eq("album_id", albumId);
+  if (error) throw new Error(error.message);
+
+  type Row = {
+    drive_file_name: string | null;
+    caption: string | null;
+    storage_path: string;
+    submissions: { guest_name: string } | null;
+  };
+  const csv = buildPhotoCsv(
+    sortPhotoTable(
+      ((photos ?? []) as unknown as Row[]).map((p) =>
+        photoTableRow({ ...p, guest_name: p.submissions?.guest_name }),
+      ),
+    ),
+  );
+  const data = new Blob([csv], { type: "text/csv" });
+
+  if (
+    album.drive_table_file_id &&
+    (await replaceFileContents(accessToken, album.drive_table_file_id, data, "text/csv"))
+  ) {
+    return;
+  }
+
+  // First time, or the host deleted the table in Drive: make a new file.
+  const created = await uploadFile(accessToken, {
+    name: photoTableFileName(album.name),
+    mimeType: "text/csv",
+    folderId: album.drive_folder_id,
+    data,
+  });
+
+  // As with the album folder, two submissions at once must not leave two tables.
+  let claim = admin
+    .from("albums")
+    .update({ drive_table_file_id: created })
+    .eq("id", albumId);
+  claim = album.drive_table_file_id
+    ? claim.eq("drive_table_file_id", album.drive_table_file_id)
+    : claim.is("drive_table_file_id", null);
+  const { data: claimed } = await claim.select("id");
+  if (claimed && claimed.length > 0) return;
+
+  const { data: current } = await admin
+    .from("albums")
+    .select("drive_table_file_id")
+    .eq("id", albumId)
+    .single();
+  if (current?.drive_table_file_id && current.drive_table_file_id !== created) {
+    await deleteFile(accessToken, created);
+    await replaceFileContents(accessToken, current.drive_table_file_id, data, "text/csv");
+  }
 }
 
 /** Returns the album's Drive subfolder, creating it the first time. */
